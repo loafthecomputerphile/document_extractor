@@ -1,0 +1,7 @@
+# Python modules for the backend. Edit this, then run deps.bat.
+pywebview>=5.0
+pythonnet>=3.0; sys_platform == "win32"
+opencv-python
+pillow
+rapid-doc[cpu]
+filetype

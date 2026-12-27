@@ -1,0 +1,29 @@
+[project]
+name = "quickstart"
+version = "0.1.0"
+description = "Mini pywebview + Preact + shadcn quick start"
+requires-python = ">=3.11"
+dependencies = [
+    "pywebview>=5.0",
+    "pythonnet>=3.0 ; sys_platform == 'win32'",
+]
+
+[tool.pycrucible]
+entrypoint = "main.py"
+
+[tool.pycrucible.patterns]
+include = [
+    "main.py",
+    # pyproject.toml is auto-copied as the detected manifest; listing it duplicates the entry.
+    "requirements.txt",
+    "uv.lock",
+    "src/**/*.py",
+    "web/dist/**/*",
+]
+exclude = [
+    "web/node_modules/**/*",
+    "web/src/**/*",
+    ".venv/**/*",
+    "__pycache__/**/*",
+    "app/**/*",
+]
