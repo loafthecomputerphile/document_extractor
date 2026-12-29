@@ -1,6 +1,7 @@
 from __future__ import annotations
-import io
-from typing import BinaryIO, IO, Any, TYPE_CHECKING
+from types import SimpleNamespace
+import io, builtins
+from typing import BinaryIO, IO, Any, TYPE_CHECKING, Callable
 from dtypes import DocType
 
 if TYPE_CHECKING:
@@ -10,6 +11,40 @@ from pypdf import PdfWriter
 import filetype
 from PIL import Image
 
+
+BLOCLKED_BUILTINS: set[str] = {
+    "open",
+    "eval",
+    "exec",
+    "compile",
+    "__import__",
+    "input",
+    "breakpoint",
+    "getattr",
+    "setattr",
+    "delattr",
+    "globals",
+    "locals",
+    "vars",
+}
+
+# 2. Build the dictionary excluding the blocked names
+safe_builtins = {
+    name: obj 
+    for name, obj in builtins.__dict__.items() 
+    if name not in BLOCLKED_BUILTINS
+}
+
+restricted_globals = {
+    "__builtins__": safe_builtins,
+    "math": math,
+}
+
+
+def run_str_func(func_str: str) -> Callable:
+    local_namespace: SimpleNamespace = SimpleNamespace()
+    exec(func_str, restricted_globals, local_namespace)
+    
 
 def crop(image: Image.Image, crop_boxes: list[CropBox]) -> list[BinaryIO]:
     box: CropBox

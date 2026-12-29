@@ -7,6 +7,41 @@ from .pipe import Pipe
 T = TypeVar("T")
 U = TypeVar("U")
 
+__all__ = [
+    "filterBy",
+    "filterEmpty",
+    "conditionalPipe",
+    "branchPipelines",
+    "applyAll",
+    "when",
+    "unless",
+    "dispatch",
+    "complement",
+    "identity",
+    "defaultWhen",
+    "whenPresent",
+    "tryCatch",
+    "safe",
+    "validate",
+    "expectNotNull",
+    "excludeBy",
+    "flatMap",
+    "firstWhere",
+    "first",
+    "last",
+    "take",
+    "skip",
+    "unique",
+    "sortBy",
+    "groupBy",
+    "partition",
+    "reduce",
+    "tap",
+    "log",
+    "compose",
+    "fanOut",
+]
+
 
 def filterBy(filter_func: Callable[[T], bool]) -> Callable[[list[T]], list[T]]:
     return lambda x: list(filter(filter_func, x))

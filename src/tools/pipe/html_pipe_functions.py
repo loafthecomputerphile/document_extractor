@@ -3,6 +3,22 @@ from typing import Callable, Any
 from bs4 import BeautifulSoup, Tag
 
 
+__all__ = [
+    "select_one",
+    "select_all",
+    "parse",
+    "by_text",
+    "parent",
+    "next_el",
+    "prev_el",
+    "next_sib",
+    "prev_sib",
+    "text",
+    "attr",
+    "nth",
+]
+
+
 def select_one(selector: str) -> Callable[[BeautifulSoup | Tag], Tag | None]:
     return lambda soup: soup.select_one(selector)
 

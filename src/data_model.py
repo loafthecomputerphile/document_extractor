@@ -42,7 +42,7 @@ class ExtractedText:
 @dataclass()
 class ExtractRule:
     name: str
-    func_text: 
+    func_text: str
 
     def parse(self, extracted_text: ExtractedText) -> dict[str, str]:
         return self.func(extracted_text)
@@ -112,7 +112,7 @@ class Document:
         crop_images: list[BinaryIO] = list(map(lambda x: x.data, crop_results))
         extracted_data: list[ExtractedText] = []
 
-        for i, res in enumerate(ocr.extract(crop_images)):
+        for i, res in enumerate(ocr_model.extract(crop_images)):
             extracted_data.append(
                 ExtractedText(
                     crop_results[i].page_num,
@@ -127,7 +127,7 @@ class Document:
         
         for extract in extracted_text:
             i: int = rule_names.index(extract.name())
-            
+            rule = document_rule.get_rule(i)
             
 
         return results
@@ -138,3 +138,6 @@ class DocumentRule:
     doc_id: str
     verson: str
     rules: list[ExtractRule] = field(default_factory=list)
+
+    def get_rule(self, index: int) -> ExtractRule:
+        return self.rules[index]

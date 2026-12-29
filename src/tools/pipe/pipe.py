@@ -2,6 +2,9 @@ from __future__ import annotations
 from typing import Callable, Any
 
 
+__all__ = ["Pipe"]
+
+
 class Pipe():
 
     def __init__(self, value: Any) -> None:
