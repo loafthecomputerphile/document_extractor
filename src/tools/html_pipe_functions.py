@@ -3,10 +3,6 @@ from typing import Callable, Any
 from bs4 import BeautifulSoup, Tag
 
 
-def parse_html(html: str) -> BeautifulSoup:
-    return BeautifulSoup(html, "lxml")
-
-
 def select_one(selector: str) -> Callable[[BeautifulSoup | Tag], Tag | None]:
     return lambda soup: soup.select_one(selector)
 
@@ -15,28 +11,12 @@ def select_all(selector: str) -> Callable[[BeautifulSoup | Tag], list[Tag]]:
     return lambda soup: soup.select(selector)
 
 
-def get_text(tag: Tag) -> str:
-    return tag.get_text(strip=True)
-
-
-def get_attr(attr: str) -> Callable[[Tag], str]:
-    return lambda tag: str(tag[attr])
-
-
 # --- Parsing ---
 def parse(html: str) -> BeautifulSoup:
     return BeautifulSoup(html, "lxml")
 
 
 # --- Selection & Text Search ---
-def css(selector: str) -> Callable[[BeautifulSoup | Tag], Tag | None]:
-    return lambda el: el.select_one(selector)
-
-
-def css_all(selector: str) -> Callable[[BeautifulSoup | Tag], list[Tag]]:
-    return lambda el: el.select(selector)
-
-
 def by_text(text: str, tag: str | None = None, exact: bool = False) -> Callable[[BeautifulSoup | Tag], Tag | None]:
     pattern: re.Pattern[str] = re.compile(
         f"^{re.escape(text)}$" if exact else re.escape(text),
@@ -84,10 +64,6 @@ def attr(name: str, default: Any = None) -> Callable[[Tag], Any]:
 
 
 # --- List & Collection Helpers ---
-def each(func: Callable[[Any], Any]) -> Callable[[list[Any]], list[Any]]:
-    return lambda items: [func(item) for item in items]
-
-
 def nth(index: int) -> Callable[[list[Any]], Any]:
     return lambda items: (
         items[index] if -len(items) <= index < len(items)
@@ -95,5 +71,3 @@ def nth(index: int) -> Callable[[list[Any]], Any]:
     )
 
 
-def filter_by(func: Callable[[Any], bool]) -> Callable[[list[Any]], list[Any]]:
-    return lambda items: [item for item in items if func(item)]

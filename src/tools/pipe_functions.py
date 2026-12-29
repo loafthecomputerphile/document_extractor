@@ -2,16 +2,13 @@ from __future__ import annotations
 import re
 import unicodedata
 from difflib import SequenceMatcher
-from typing import Any, Callable, Optional, TYPE_CHECKING, TypeVar
+from typing import Callable, Optional, TypeVar
 
-if TYPE_CHECKING:
-    from .pipe import Pipe
 
 T = TypeVar("T")
 
 __all__ = [
     "trim",
-    "apply",
     "numberPart",
     "pattern_split",
     "strip",
@@ -26,13 +23,9 @@ __all__ = [
     "regexExtract",
     "replacetxt",
     "splitTrim",
-    "filterEmpty",
-    "conditionalPipe",
-    "getIndexN",
     "joinBy",
     "normalizeForm",
     "parseInt",
-    "branchPipelines",
     "getAfterLineSecond",
     "addBefore",
     "deleteLinesContaining",
@@ -151,22 +144,6 @@ def splitBy(t: str) -> Callable[[str], list[str]]:
     ['a', 'b', 'c']
     """
     return lambda s: s.split(t)
-
-
-def getIndexN(index: int) -> Callable[[list[str]], str]:
-    """
-    Returns a function that retrieves the item at the
-    given index from a list of strings.
-
-    :param index: The index of the item to retrieve
-    :return: A function that takes a list of strings and
-    returns the item at the specified index
-
-    >>> get_second = getIndexN(1)
-    >>> get_second(["first", "second", "third"])
-    'second'
-    """
-    return lambda strings: strings[index]
 
 
 def truncate(n: int) -> Callable[[str], str]:
@@ -445,42 +422,6 @@ def trim(n: int) -> Callable[[str], str]:
     return trimmer
 
 
-def filterEmpty() -> Callable[[list[str]], list[str]]:
-    """
-    Returns a function that removes empty strings from a list.
-
-    :return: Function filtering empty strings
-
-    >>> filterEmpty()(["a", "", " ", "b"])
-    ['a', ' ', 'b']
-    """
-    def filterer(lst: list[str]) -> list[str]:
-        return [x for x in lst if x != ""]
-    return filterer
-
-
-def conditionalPipe(predicate: Callable[[Any], bool],
-                    ifTrue: Callable[[Any], Any],
-                    ifFalse: Callable[[Any], Any]) -> Callable[[Any], Any]:
-    """
-    Returns a function that applies ifTrue if predicate is true else ifFalse.
-
-    :param predicate: Function returning bool
-    :param ifTrue: Function applied if predicate is True
-    :param ifFalse: Function applied if predicate is False
-    :return: Conditional function
-
-    >>> cond = conditionalPipe(lambda x: x > 0, lambda x: "pos", lambda x: "neg")
-    >>> cond(10)
-    'pos'
-    >>> cond(-1)
-    'neg'
-    """
-    def pipe(x: Any) -> Any:
-        return ifTrue(x) if predicate(x) else ifFalse(x)
-    return pipe
-
-
 def joinBy(delim: str) -> Callable[[list[str]], str]:
     """
     Returns a function that joins a list of strings using the given delimiter.
@@ -531,30 +472,6 @@ def parseInt(default: int = 0) -> Callable[[str], int]:
     return parser
 
 
-def branchPipelines(pipelines: list[Callable[[T], T]]) -> Callable[[list[T]], list[Pipe[T]]]:
-    """
-    Given a list of pipelines (functions from T to T), returns a function that applies each pipeline
-    to its corresponding item in a list and wraps results in Pipe instances.
-
-    :param pipelines: list of callable pipelines, one per item
-    :return: Function that applies pipelines to a list of items
-
-    >>> def up(s: str) -> str:
-    ...     return s.upper()
-    >>> def rev(s: str) -> str:
-    ...     return s[::-1]
-    >>> pipes = [up, rev]
-    >>> func = branchPipelines(pipes)
-    >>> results = func(["hello", "world"])
-    >>> [p.get() for p in results]
-    ['HELLO', 'dlrow']
-    """
-    def applyBranch(items: list[T]) -> list[Pipe[T]]:
-        assert len(pipelines) == len(items), "Pipeline count must match item count"
-        return [Pipe(item) | pipe for pipe, item in zip(pipelines, items)]
-    return applyBranch
-
-
 def addBefore(keys: list[str], prefix: str) -> Callable[[str], str]:
     """
     Returns a function that inserts a prefix before the first occurrence of any given substring
@@ -603,14 +520,6 @@ def deleteLinesContaining(keys: list[str]) -> Callable[[str], str]:
     return deleter
 
 
-def apply(args: list[Callable[[str], str]]) -> Callable[[str], str]:
-    def transformer(s: str) -> str:
-        for op in args:
-            s = op(s)
-        return s
-    return transformer
-
-
 def applyToLines(operators: list[Callable[[str], str]]) -> Callable[[str], str]:
     """
     Returns a function that applies a sequence of operators to each line in the text.
@@ -640,5 +549,3 @@ def numberPart(s: str) -> str:
     return re.findall(r'\d+\.?\d*', s)[0]
 
 
-def map_pipe(func: Callable[[T], U]) -> Callable[[list[T]], list[U]]:
-    return lambda items: [func(item) for item in items]
