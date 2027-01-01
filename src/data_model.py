@@ -1,9 +1,9 @@
 from __future__ import annotations
-from typing import Callable, Sequence, TYPE_CHECKING, BinaryIO
+from typing import Callable, Any, TYPE_CHECKING, BinaryIO
 from dataclasses import dataclass, field
 from io import BytesIO
 
-from util import binaryio_to_pil, crop
+from util import binaryio_to_pil, crop, get_str_func
 from ocr import OCR
 
 if TYPE_CHECKING:
@@ -45,7 +45,7 @@ class ExtractRule:
     func_text: str
 
     def parse(self, extracted_text: ExtractedText) -> dict[str, str]:
-        return self.func(extracted_text)
+        return get_str_func(self.func_text, "extract")(extracted_text)
 
 
 @dataclass()
@@ -122,13 +122,14 @@ class Document:
 
         return extracted_data
 
-    def extract(self, document_rule: DocumentRule, extracted_text: list[ExtractedText]) -> list[ExtractedText]:
-        rule_names: list[str] = list(map(lambda x: x.name, document_rule.rules)) 
+    def extract(self, document_rule: DocumentRule, extracted_text: list[ExtractedText]) -> dict[str, Any]:
+        rule_names: list[str] = list(map(lambda x: x.name, document_rule.rules))
+        results: dict[str, Any] = {}
         
         for extract in extracted_text:
             i: int = rule_names.index(extract.name())
             rule = document_rule.get_rule(i)
-            
+            results[extract.name()] = rule.parse(extract)
 
         return results
 

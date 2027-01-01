@@ -1,15 +1,37 @@
 from __future__ import annotations
-from types import SimpleNamespace
-import io, builtins
-from typing import BinaryIO, IO, Any, TYPE_CHECKING, Callable
-from dtypes import DocType
-
-if TYPE_CHECKING:
-    from data_model import CropBox
+import io, builtins, math, tempfile, shutil, os
+from typing import (
+    BinaryIO,
+    IO,
+    Any,
+    TYPE_CHECKING,
+    Callable
+)
 
 from pypdf import PdfWriter
 import filetype
 from PIL import Image
+
+from dtypes import DocType
+from tools import pipe
+
+if TYPE_CHECKING:
+    from data_model import CropBox
+
+
+
+
+def binaryio_to_temp(stream: BinaryIO, suffix: str = "") -> str:
+    stream.seek(0)
+
+    with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as temp_file:
+        shutil.copyfileobj(stream, temp_file)
+        return temp_file.name
+
+
+def delete_file(path: str) -> None:
+    if os.path.exists(path):
+        os.remove(path)
 
 
 BLOCLKED_BUILTINS: set[str] = {
@@ -28,23 +50,25 @@ BLOCLKED_BUILTINS: set[str] = {
     "vars",
 }
 
-# 2. Build the dictionary excluding the blocked names
-safe_builtins = {
-    name: obj 
-    for name, obj in builtins.__dict__.items() 
-    if name not in BLOCLKED_BUILTINS
+restricted_globals: dict[str, Any] = {
+    "__builtins__": {
+        name: obj
+        for name, obj in builtins.__dict__.items()
+        if name not in BLOCLKED_BUILTINS
+    },
+    "math": math
 }
 
-restricted_globals = {
-    "__builtins__": safe_builtins,
-    "math": math,
-}
+restricted_globals.update({
+    name: getattr(pipe, name)
+    for name in pipe.__all__
+})
 
 
-def run_str_func(func_str: str) -> Callable:
-    local_namespace: SimpleNamespace = SimpleNamespace()
-    exec(func_str, restricted_globals, local_namespace)
-    
+def get_str_func(func_str: str, name: str = "func") -> Callable:
+    exec(func_str, restricted_globals, restricted_globals)
+    return restricted_globals[name]
+
 
 def crop(image: Image.Image, crop_boxes: list[CropBox]) -> list[BinaryIO]:
     box: CropBox
@@ -52,7 +76,7 @@ def crop(image: Image.Image, crop_boxes: list[CropBox]) -> list[BinaryIO]:
     img_stream: BinaryIO
 
     cropped_webp_streams: list[BinaryIO] = []
-    
+
     for box in crop_boxes:
         # Crop returns a new PIL.Image object without modifying the original
         cropped_img = image.crop(box.to_tuple())
@@ -69,7 +93,8 @@ def crop(image: Image.Image, crop_boxes: list[CropBox]) -> list[BinaryIO]:
 def binaryio_to_pil(stream: BinaryIO) -> Image.Image:
     stream.seek(0)  # Rewind cursor to the start of the stream
     img: Image.Image = Image.open(stream)
-    img.load()      # Force Pillow to read the image data into memory immediately
+    # Force Pillow to read the image data into memory immediately
+    img.load()
     return img
 
 

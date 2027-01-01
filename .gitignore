@@ -8,3 +8,4 @@ launcher/
 pycrucible_payload/
 .DS_Store
 Thumbs.db
+models/
