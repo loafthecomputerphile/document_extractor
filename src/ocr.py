@@ -1,37 +1,51 @@
 from __future__ import annotations
 import io
-from typing import TYPE_CHECKING, BinaryIO
+from typing import TYPE_CHECKING, BinaryIO, Any, Literal
 
-from pypdf import PdfReader, PdfWriter
-from rapid_doc.main import RapidDoc
-from rapid_doc.model.ocr.runtime import RapidOCR
-from rapid_doc.utils.markdown_to_html import markdown_to_html
+from myna_ocr.pipeline import Converter
+
+from util import binaryio_to_temp, delete_file
 
 if TYPE_CHECKING:
-    from rapid_doc import RapidDocOutput
+    from myna_ocr.document import Page
 
 
 class OCR:
 
-    _engine: RapidDoc | None = None
-    
-    def __init__(self) -> None:
-        ...
+    _converter: Converter | None = None
 
-    def setup_engine(self) -> None:
-        if isinstance(self._engine, RapidDoc):
+    def __init__(self, text_type: Literal["auto", "printed", "handwritten"] = "printed") -> None:
+        self.text_type: str = text_type
+
+    def setup_converter(self, threads: int = 2) -> None:
+        if isinstance(self._converter, Converter):
             return
 
-        self._engine = RapidDoc(parse_method="auto", lang="en")
-        
+        self._converter = Converter("models/", threads=threads)
+
     def destroy(self) -> None:
-        self._engine = None
+        self._converter = None
+
+    def _extractor(self, path: str) -> Page:
+        if not isinstance(self._converter, Converter):
+            raise TypeError()
+
+        return next(self._converter.convert(path, text_type=self.text_type))[1]
 
     def extract(self, documents: list[BinaryIO]) -> list[str]:
-        if self._engine is None:
+        path: str
+        document: BinaryIO
+        page: Page
+
+        if self._converter is None:
             raise ValueError("Engine not set up")
-        
-        results: list[RapidDocOutput] = self._engine(documents)
 
-        return list(map(lambda x: markdown_to_html(x.markdown), results))
+        results: list[str] = ["" for _ in documents]
 
+        for i, document in enumerate(documents):
+            path = binaryio_to_temp(document)
+            page = self._extractor(path)
+            delete_file(path)
+            results[i] = page.markdown
+
+        return results

@@ -2,7 +2,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from difflib import SequenceMatcher
-from typing import Callable, Optional, TypeVar
+from typing import Callable, TypeVar
 
 
 T = TypeVar("T")
@@ -10,8 +10,8 @@ T = TypeVar("T")
 __all__ = [
     "trim",
     "numberPart",
-    "pattern_split",
-    "seq_match",
+    "patternSplit",
+    "seqMatch",
     "strip",
     "lower",
     "upper",
@@ -22,7 +22,7 @@ __all__ = [
     "getAfterLine",
     "reverse",
     "regexExtract",
-    "replacetxt",
+    "replaceText",
     "splitTrim",
     "joinBy",
     "normalizeForm",
@@ -31,7 +31,7 @@ __all__ = [
     "addBefore",
     "deleteLinesContaining",
     "applyToLines",
-    "regex_replace",
+    "regexReplace",
     "fuzzyRemove",
     "getTargetAfter",
     "printPass"
@@ -39,11 +39,21 @@ __all__ = [
 
 
 def printPass(s: str) -> str:
+    """
+    Prints the string and returns it unchanged.
+
+    :param s: String to print
+    :return: The same string
+
+    >>> printPass("hello")
+    hello
+    'hello'
+    """
     print(s)
     return s
 
 
-def regex_replace(
+def regexReplace(
         pattern: str, replacement: str, flags: int = 0
 ) -> Callable[[str], str]:
     """
@@ -55,13 +65,14 @@ def regex_replace(
     :param flags: Optional regex flags (e.g., re.IGNORECASE)
     :return: A function that performs regex-based replacement
 
-    Example:
-        replace_digits = regex_replace(r'\\d+', '#')
-        replace_digits("abc123def") -> "abc#def"
+    >>> replace_digits = regexReplace(r'\\d+', '#')
+    >>> replace_digits("abc123def")
+    'abc#def'
     """
     compiled = re.compile(pattern, flags)
 
     def replacer(s: str) -> str:
+        """Replace all regex matches in s."""
         return compiled.sub(replacement, s)
 
     return replacer
@@ -163,9 +174,25 @@ def truncate(n: int) -> Callable[[str], str]:
     return lambda s: s[:n] if len(s) >= n else s
 
 
-def seq_match(
+def seqMatch(
         needle: str, hay: str, tol: float = 0.7, give_window: bool = True
 ) -> int | str | None:
+    """
+    Finds a fuzzy match of needle inside hay using SequenceMatcher.
+
+    :param needle: Substring to search for
+    :param hay: Text to search in
+    :param tol: Minimum similarity ratio (0.0 to 1.0) to accept a match
+    :param give_window: If True, return the matching window; otherwise return the end index
+    :return: Matching window, end index of the match, or None if no match meets tol
+
+    >>> seqMatch("abc", "xxabcxx")
+    'abc'
+    >>> seqMatch("abc", "xxabcxx", give_window=False)
+    5
+    >>> seqMatch("zzz", "abc") is None
+    True
+    """
     window: str
     sim: int | float
     for i in range(len(hay)-len(needle)+1):
@@ -179,7 +206,7 @@ def seq_match(
     return None
 
 
-def pattern_split(text: str, pattern: str, maxsplit: int = 0) -> list[str]:
+def patternSplit(text: str, pattern: str, maxsplit: int = 0) -> list[str]:
     """
     Splits `text` by the full match of `pattern` where
     pattern can contain placeholders.
@@ -195,9 +222,8 @@ def pattern_split(text: str, pattern: str, maxsplit: int = 0) -> list[str]:
     :param maxsplit: Maximum number of splits to do (0 means no limit)
     :return: List of split parts (text fragments around matched patterns)
 
-    Example:
-        pattern_split("Val @ 12.5% lmao", "Val @ {float}%", maxsplit=1)
-        -> ['', ' lmao']
+    >>> patternSplit("Val @ 12.5% lmao", "Val @ {float}%", maxsplit=1)
+    ['', ' lmao']
     """
 
     # Check if pattern contains placeholders
@@ -205,7 +231,7 @@ def pattern_split(text: str, pattern: str, maxsplit: int = 0) -> list[str]:
         # No placeholders, do normal split
         if pattern in text:
             return text.split(pattern, maxsplit)
-        res = seq_match(pattern, text)
+        res = seqMatch(pattern, text)
         if res:
             return text.split(res, maxsplit)
 
@@ -259,12 +285,23 @@ def pattern_split(text: str, pattern: str, maxsplit: int = 0) -> list[str]:
 
 
 def fuzzyRemove(target: str) -> Callable[[str], str]:
+    """
+    Returns a function that removes target from a string, using fuzzy matching as a fallback.
 
+    :param target: Substring to remove
+    :return: Function that removes the target from its input
+
+    >>> fuzzyRemove("abc")("xxabcxx")
+    'xxxx'
+    >>> fuzzyRemove("abcd")("abcxx")
+    'x'
+    """
     def fuzz(content: str) -> str:
+        """Remove target from content, falling back to a fuzzy match position."""
         if target in content:
             return content.replace(target, "", 1)
 
-        res: int = seq_match(target, content, give_window=False)
+        res: int = seqMatch(target, content, give_window=False)
         if res:
             return content[res:]
 
@@ -286,6 +323,7 @@ def getTargetAfter(target: str) -> Callable[[str], str]:
     'Programmer'
     """
     def extractor(text: str) -> str:
+        """Return text after target on the first line containing it."""
         for line in text.splitlines():
             if target in line:
                 return line.split(target, 1)[1].strip()
@@ -304,11 +342,12 @@ def getAfterLine(substring: str) -> Callable[[str], str]:
     :return: A function that returns the first non-empty line after `substring`
 
     >>> text = "Account No:\\n\\n7746887"
-    >>> getAfter("Account No:")(text)
+    >>> getAfterLine("Account No:")(text)
     '7746887'
     """
     def extractor(s: str) -> str:
-        parts = pattern_split(s, substring, 1)
+        """Return the first non-empty line after the first occurrence of substring."""
+        parts = patternSplit(s, substring, 1)
         if len(parts) < 2:
             return ""
         after = parts[1]
@@ -331,11 +370,12 @@ def getAfterLineSecond(substring: str) -> Callable[[str], str]:
     line after the second occurrence
 
     >>> text = "Account No:\\n\\n111\\nAccount No:\\n\\n7746887"
-    >>> getAfterSecond("Account No:")(text)
+    >>> getAfterLineSecond("Account No:")(text)
     '7746887'
     """
     def extractor(s: str) -> str:
-        parts = pattern_split(s, substring, maxsplit=2)
+        """Return the first non-empty line after the second occurrence of substring."""
+        parts = patternSplit(s, substring, maxsplit=2)
         if len(parts) < 3:
             return ""
         after = parts[2]
@@ -359,7 +399,7 @@ def reverse(s: str) -> str:
     return s[::-1]
 
 
-def regexExtract(pattern: str, group: int = 0) -> Callable[[str], Optional[str]]:
+def regexExtract(pattern: str, group: int = 0) -> Callable[[str], str | None]:
     """
     Extracts a regex match group from the string or returns None if no match.
 
@@ -375,14 +415,15 @@ def regexExtract(pattern: str, group: int = 0) -> Callable[[str], Optional[str]]
     """
     compiled = re.compile(pattern)
 
-    def extractor(s: str) -> Optional[str]:
+    def extractor(s: str) -> str | None:
+        """Return the requested group of the first regex match, or None."""
         match = compiled.search(s)
         return match.group(group) if match else None
 
     return extractor
 
 
-def replacetxt(old: str, new: str, count: int = -1) -> Callable[[str], str]:
+def replaceText(old: str, new: str, count: int = -1) -> Callable[[str], str]:
     """
     Returns a function that replaces occurrences of 'old' with 'new' in a string.
 
@@ -391,13 +432,14 @@ def replacetxt(old: str, new: str, count: int = -1) -> Callable[[str], str]:
     :param count: Maximum replacements (0 means replace all)
     :return: Function performing the replacement
 
-    >>> replace_spaces = replace(" ", "_")
+    >>> replace_spaces = replaceText(" ", "_")
     >>> replace_spaces("a b c")
     'a_b_c'
-    >>> replace("a", "o", 1)("banana")
+    >>> replaceText("a", "o", 1)("banana")
     'bonana'
     """
     def replacer(s: str) -> str:
+        """Replace old with new in s."""
         return s.replace(old, new, count)
     return replacer
 
@@ -414,12 +456,23 @@ def splitTrim(delim: str) -> Callable[[str], list[str]]:
     ['a', 'b', 'c']
     """
     def splitter(s: str) -> list[str]:
+        """Split s by delim and strip whitespace from each part."""
         return [part.strip() for part in s.split(delim)]
     return splitter
 
 
 def trim(n: int) -> Callable[[str], str]:
+    """
+    Returns a function that removes the first n characters from a string.
+
+    :param n: Number of leading characters to remove
+    :return: Function that drops the first n characters
+
+    >>> trim(2)("abcdef")
+    'cdef'
+    """
     def trimmer(s: str) -> str:
+        """Return s with the first n characters removed."""
         return s[n:]
     return trimmer
 
@@ -446,10 +499,11 @@ def normalizeForm(form: str = "NFC") -> Callable[[str], str]:
     :return: Function that normalizes strings
 
     >>> normalize = normalizeForm("NFD")
-    >>> normalize("Café")  # might output decomposed form
-    'Café'
+    >>> normalize("Café") == "Cafe\\u0301"
+    True
     """
     def normalizer(s: str) -> str:
+        """Normalize s to the configured Unicode form."""
         return unicodedata.normalize(form, s)
     return normalizer
 
@@ -467,6 +521,7 @@ def parseInt(default: int = 0) -> Callable[[str], int]:
     -1
     """
     def parser(s: str) -> int:
+        """Parse s as an int, falling back to default on ValueError."""
         try:
             return int(s)
         except ValueError:
@@ -483,15 +538,13 @@ def addBefore(keys: list[str], prefix: str) -> Callable[[str], str]:
     :param prefix: The prefix to insert before the substring
     :return: Function that modifies the text
 
-    >>> fn = addBefore(["Account No:", "Total:"], "\n")
-    >>> text = "Start Account No: 123\nAnother line Total: $5.00"
-    >>> print(fn(text))
-    Start 
-Account No: 123
-Another line 
-Total: $5.00
+    >>> fn = addBefore(["Account No:", "Total:"], "\\n")
+    >>> text = "Start Account No: 123\\nAnother line Total: $5.00"
+    >>> fn(text)
+    'Start \\nAccount No: 123\\nAnother line \\nTotal: $5.00'
     """
     def inserter(s: str) -> str:
+        """Insert prefix before every configured key in s."""
         for key in keys:
             if key in s:
                 s = s.replace(key, prefix + key)
@@ -507,13 +560,14 @@ def deleteLinesContaining(keys: list[str]) -> Callable[[str], str]:
     :return: Function that removes matching lines
 
     >>> fn = deleteLinesContaining(["Account No:", "Total:"])
-    >>> text = "Start\nAccount No: 123\nMiddle\nTotal: $5.00\nEnd"
+    >>> text = "Start\\nAccount No: 123\\nMiddle\\nTotal: $5.00\\nEnd"
     >>> print(fn(text))
     Start
     Middle
     End
     """
     def deleter(s: str) -> str:
+        """Remove lines containing any configured key."""
         nonlocal keys
         return "\n".join(
             line for line in s.splitlines()
@@ -537,6 +591,7 @@ def applyToLines(operators: list[Callable[[str], str]]) -> Callable[[str], str]:
     WORLD
     """
     def transformer(s: str) -> str:
+        """Apply every operator to every line of s."""
         lines = s.splitlines()
         transformed = []
         for line in lines:
@@ -548,6 +603,17 @@ def applyToLines(operators: list[Callable[[str], str]]) -> Callable[[str], str]:
 
 
 def numberPart(s: str) -> str:
+    """
+    Extracts the first number (including an optional decimal part) from a string.
+
+    :param s: Input string
+    :return: The first numeric substring found
+
+    >>> numberPart("abc12.5xyz")
+    '12.5'
+    >>> numberPart("total 42 items")
+    '42'
+    """
     return re.findall(r'\d+\.?\d*', s)[0]
 
 
