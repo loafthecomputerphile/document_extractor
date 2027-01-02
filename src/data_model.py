@@ -1,7 +1,9 @@
 from __future__ import annotations
+import json
 from typing import Callable, Any, TYPE_CHECKING, BinaryIO
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, asdict
 from io import BytesIO
+from dacite import from_dict
 
 from util import binaryio_to_pil, crop, get_str_func
 from ocr import OCR
@@ -24,14 +26,28 @@ class CropBox:
 
 @dataclass(frozen=True)
 class CropResult:
-    page_num: int
     data: BinaryIO
     crop_box: CropBox
 
 
 @dataclass(frozen=True)
+class PageValidator:
+    page_rule: str
+    crops: list[CropBox] = field(default_factory=list)
+
+    def is_valid(self, extracted_text: str) -> bool:
+        return get_str_func(self.page_rule, "validate_page")(extracted_text)
+
+
+@dataclass(frozen=True)
+class Page:
+    data: BinaryIO
+    crops: list[CropBox] = field(default_factory=list)
+
+
+
+@dataclass(frozen=True)
 class ExtractedText:
-    page_num: int
     text: str
     box: CropBox
 
@@ -56,13 +72,11 @@ class DocumentPage:
 
 @dataclass()
 class Document:
-    doc_id: str
-    extractor: Callable[[BinaryIO, list[CropBox]], ExtractedText]
-    page_data: list[BinaryIO] = field(default_factory=list)
-    page_crops: list[DocumentPage] = field(default_factory=list)
+    rule: DocumentRule
+    page_crops: list[Page] = field(default_factory=list)
 
-    def load(self, path: str) -> None:
-        self.page_data = []
+    def load(self, ocr_model: OCR, path: str) -> None:
+        page_data: list[BinaryIO] = []
         import pypdfium2 as pdfium
         pdf: pdfium.PdfDocument = pdfium.PdfDocument(path)
 
@@ -79,28 +93,22 @@ class Document:
                 method=4,     # Compression speed/quality trade-off (0=fast, 6=smallest size)
             )
             img_stream.seek(0)  # Rewind cursor to the start
-            self.page_data.append(img_stream)
+            page_data.append(img_stream)
 
-    def add_crops(self, page_num: int, crops: list[CropBox]) -> None:
-        self.page_crops.append(
-            DocumentPage(
-                page_num=page_num,
-                crops=crops
-            )
+        self.page_crops = self.rule.clean_pages(
+            ocr_model, page_data
         )
 
-    def apply_crops(self) -> list[CropResult]:
-        page: BinaryIO
-        page_num: int
+    def _apply_crops(self) -> list[CropResult]:
+        page: BinaryIO 
         result: list[CropResult] = []
 
         for page_crop in self.page_crops:
-            page_num = page_crop.page_num
-            page = self.page_data[page_crop.page_num]
-            for i, crop_res in enumerate(crop(binaryio_to_pil(page), page_crop.crops)):
+            page = page_crop.data
+            crops = crop(binaryio_to_pil(page), page_crop.crops)
+            for i, crop_res in enumerate(crops):
                 result.append(
                     CropResult(
-                        page_num=page_num,
                         data=crop_res,
                         crop_box=page_crop.crops[i]
                     )
@@ -108,27 +116,27 @@ class Document:
 
         return result
 
-    def extract_crops(self, ocr_model: OCR, crop_results: list[CropResult]) -> list[ExtractedText]:
+    def extract_crops(self, ocr_model: OCR) -> list[ExtractedText]:
+        crop_results: list[CropResult] = self._apply_crops()
         crop_images: list[BinaryIO] = list(map(lambda x: x.data, crop_results))
         extracted_data: list[ExtractedText] = []
 
         for i, res in enumerate(ocr_model.extract(crop_images)):
             extracted_data.append(
                 ExtractedText(
-                    crop_results[i].page_num,
                     res, crop_results[i].crop_box
                 )
             )
 
         return extracted_data
 
-    def extract(self, document_rule: DocumentRule, extracted_text: list[ExtractedText]) -> dict[str, Any]:
-        rule_names: list[str] = list(map(lambda x: x.name, document_rule.rules))
+    def extract(self, extracted_text: list[ExtractedText]) -> dict[str, Any]:
+        rule_names: list[str] = list(map(lambda x: x.name, self.rule.rules))
         results: dict[str, Any] = {}
         
         for extract in extracted_text:
             i: int = rule_names.index(extract.name())
-            rule = document_rule.get_rule(i)
+            rule = self.rule.get_rule(i)
             results[extract.name()] = rule.parse(extract)
 
         return results
@@ -137,8 +145,34 @@ class Document:
 @dataclass()
 class DocumentRule:
     doc_id: str
-    verson: str
+    version: str
+    page_validators: list[PageValidator] = field(default_factory=list)
     rules: list[ExtractRule] = field(default_factory=list)
 
     def get_rule(self, index: int) -> ExtractRule:
         return self.rules[index]
+
+    def save(self, path: str) -> None:
+        with open(path, "w") as file:
+            json.dump(asdict(self), file)
+
+    def clean_pages(self, ocr_model: OCR, page_data: list[BinaryIO]) -> list[Page]:
+        results: list[Page] = []
+
+        def is_valid(text_data: str) -> Callable[[PageValidator], bool]:
+            return lambda val: val.is_valid(text_data)
+
+        for data in page_data:
+            text: str = ocr_model.extract([data])[0]
+            for validator in filter(is_valid(text), self.page_validators):
+                results.append(Page(data, validator.crops))   
+                break
+        return results
+
+    @classmethod
+    def load(cls, path: str) -> DocumentRule:
+        with open(path, "r") as file:
+            data: dict[str, Any] = json.load(file)
+
+        return from_dict(data_class=DocumentRule, data=data) 
+
