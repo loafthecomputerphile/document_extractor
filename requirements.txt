@@ -6,3 +6,4 @@ pillow
 myna-ocr
 huggingface_hub
 filetype
+dacite
